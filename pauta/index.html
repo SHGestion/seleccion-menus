@@ -68,7 +68,7 @@ td.adj::after{content:"";position:absolute;left:5px;top:5px;width:7px;height:7px
 body.edit .c[data-r]:not(.calc){cursor:pointer}body.edit td.c:not(.calc):hover{outline:2px dashed #8a4fd1;outline-offset:-4px}
 .meta{display:flex;flex-wrap:wrap;gap:6px 18px;padding:10px 14px;font-size:14px;color:var(--mut);border-top:1px solid var(--line)}
 .meta b{color:var(--ink);font-weight:600}
-.grid2{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:16px;margin-top:16px}
+.grid2{display:grid;grid-template-columns:minmax(0,1fr);gap:16px;margin-top:16px}
 @media(max-width:900px){.grid2{grid-template-columns:minmax(0,1fr)}}
 .card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:16px 18px}
 .card h3{margin:0 0 10px;font:700 22px/1.1 "Barlow Condensed"}
@@ -159,7 +159,6 @@ body.tv main{max-width:none}
   </section>
   <div id="vista"></div>
   <div class="grid2" id="extra" hidden>
-    <section class="card"><h3>Bitumix · pan y ensalada por área</h3><div id="bitArea"></div></section>
     <section class="card"><h3>Historial del día</h3><ul class="hist" id="hist"></ul></section>
   </div>
 </main>
@@ -361,7 +360,7 @@ function render(){
     ${Object.keys(d.ajustes||{}).length?'<span><b style="color:#8a4fd1">●</b> celda con ajuste manual</span>':''}</div></div>`;
   $('extra').hidden=false;
   const B=d.bit;
-  $('bitArea').innerHTML=B?`<table class="t"><thead><tr><th>Área</th><th>Menú</th><th>Hipo</th><th>Pan</th><th>Ensalada</th></tr></thead><tbody>${B.areas.map(a=>`<tr><td>${esc(a.area)}</td><td class="n">${a.menu}</td><td class="n">${a.hipo}</td><td class="n">${a.menu+a.hipo}</td><td class="n">${a.menu+a.hipo}</td></tr>`).join('')}<tr class="sum"><td>Total</td><td class="n">${B.menu}</td><td class="n">${B.hipo}</td><td class="n">${B.total}</td><td class="n">${B.total}</td></tr></tbody></table><p class="note">${B.no?`${B.no} trabajador(es) marcaron «No estaré». `:''}Platos de fondo Bitumix: ${esc(B.pl?.menu||'—')} / ${esc(B.pl?.hipo||'—')}.</p>`:'<p class="note">No se cargó selección Bitumix para este día.</p>';
+  if($('bitArea'))$('bitArea').innerHTML=B?`<table class="t"><thead><tr><th>Área</th><th>Menú</th><th>Hipo</th><th>Pan</th><th>Ensalada</th></tr></thead><tbody>${B.areas.map(a=>`<tr><td>${esc(a.area)}</td><td class="n">${a.menu}</td><td class="n">${a.hipo}</td><td class="n">${a.menu+a.hipo}</td><td class="n">${a.menu+a.hipo}</td></tr>`).join('')}<tr class="sum"><td>Total</td><td class="n">${B.menu}</td><td class="n">${B.hipo}</td><td class="n">${B.total}</td><td class="n">${B.total}</td></tr></tbody></table><p class="note">${B.no?`${B.no} trabajador(es) marcaron «No estaré». `:''}Platos de fondo Bitumix: ${esc(B.pl?.menu||'—')} / ${esc(B.pl?.hipo||'—')}.</p>`:'<p class="note">No se cargó selección Bitumix para este día.</p>';
   const H=d.historial||[];
   $('hist').innerHTML=H.map(h=>`<li><span class="v">v${h.v}</span>${esc(hora(h.at))} · ${esc(h.by||'—')}${h.tardia?'<span class="tag late">después de 10:00</span>':''}${(h.src||[]).map(s=>`<span class="tag">${esc(s)}</span>`).join('')}<div class="note">${h.nota?esc(h.nota)+'. ':''}${h.cambios?.length?esc(h.cambios.filter(x=>x[1]!=='todo').slice(0,8).map(txtCambio).join(' · '))+(h.cambios.length>8?' …':''):(h.v===1?'Primera publicación':'Sin cambios en cantidades')}</div></li>`).join('');
   alerta(d,pend,chg);
