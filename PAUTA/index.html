@@ -1,0 +1,514 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Pauta de Producción SH</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=Barlow:wght@400;500;600;700&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<style>
+/* VOICE: kitchen-floor clear, no decoration; numbers first.
+   IDEA: the paper production sheet pinned at the pass, now live.
+   PICTURE: the pauta grid itself, colour-banded by area like the Excel the team knows.
+   COLOUR and TYPE: Marina blue, Corporativo green, Casino blue, Bitumix yellow, total orange; Barlow Condensed numbers.
+   LAYOUT: thin top bar with status, alert strip, big grid, then Bitumix by area and history. */
+:root{color-scheme:light dark;
+--bg:light-dark(#f4f5f2,#111413);--card:light-dark(#fff,#1a1e1d);--ink:light-dark(#14181a,#eef1ee);--mut:light-dark(#5f676b,#9aa4a1);--line:light-dark(#d9ddd8,#2c3331);
+--mar:light-dark(#cfe1f3,#1d3348);--marH:light-dark(#9ec3e8,#2a4a6b);--cor:light-dark(#c9efbf,#1f3d1c);--corH:light-dark(#5fd14a,#2f6b27);
+--cas:light-dark(#dbe6fb,#1d2942);--casH:light-dark(#3f73d9,#3560b8);--bit:light-dark(#fff3a8,#3d3610);--bitH:light-dark(#ffe11f,#7a6a12);
+--tod:light-dark(#ffe0b0,#43301a);--todH:light-dark(#ffbf5e,#8a5a1d);--am:#f2e600;--pm:#e83a35;
+--ok:light-dark(#127a3a,#58d68d);--warn:light-dark(#b45c00,#ffb257);--hot:light-dark(#fff07a,#6b5b00)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Barlow,system-ui,sans-serif;overflow-x:clip}
+button,input,select{font:inherit;color:inherit}
+.num,.c,th{font-family:"Barlow Condensed",Barlow,sans-serif}
+.top{display:flex;flex-wrap:wrap;gap:10px 16px;align-items:center;padding:14px max(3vw,14px);background:var(--card);border-bottom:1px solid var(--line);position:sticky;top:0;z-index:5}
+.brand{font:700 22px/1.05 "Barlow Condensed";letter-spacing:.2px;margin-right:auto}
+.brand small{display:block;font:500 14px Barlow;color:var(--mut)}
+.pill{display:inline-flex;align-items:center;gap:8px;padding:6px 12px;border-radius:99px;font-weight:600;font-size:14px;border:1px solid var(--line);white-space:nowrap}
+.pill i{width:9px;height:9px;border-radius:50%;background:currentColor}
+.pill.open{color:var(--ok)}.pill.closed{color:var(--mut)}.pill.late{color:var(--warn)}
+.btn{min-height:44px;padding:0 16px;border-radius:10px;border:1px solid var(--line);background:var(--card);font-weight:600;cursor:pointer}
+.btn.pri{background:#14181a;color:#fff;border-color:#14181a}
+:root[data-theme=dark] .btn.pri{background:#eef1ee;color:#14181a}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]) .btn.pri{background:#eef1ee;color:#14181a}}
+.btn:focus-visible,input:focus-visible,select:focus-visible,td.c:focus-visible{outline:3px solid var(--casH);outline-offset:2px}
+.btn.on{background:var(--cor);border-color:var(--corH)}
+select,input[type=date],input[type=number],input[type=text]{min-height:44px;font-size:16px;border:1px solid var(--line);border-radius:10px;padding:0 10px;background:var(--card)}
+main{padding:18px max(3vw,14px) 40px;max-width:1400px;margin:0 auto}
+.alert{display:none;gap:12px 20px;align-items:flex-start;flex-wrap:wrap;background:var(--hot);border:2px solid #d4b800;border-radius:14px;padding:14px 18px;margin-bottom:16px}
+.alert.show{display:flex;animation:pulse 1.2s ease 3}
+@keyframes pulse{50%{box-shadow:0 0 0 8px rgba(255,225,31,.35)}}
+@media(prefers-reduced-motion:reduce){.alert.show,td.chg{animation:none!important}}
+.alert h2{margin:0;font:700 24px/1.1 "Barlow Condensed"}
+.alert ul{margin:6px 0 0;padding-left:18px}
+.alert .grow{flex:1 1 320px}
+.empty{background:var(--card);border:2px dashed var(--line);border-radius:16px;padding:40px 24px;text-align:center}
+.empty h2{font:700 30px/1.1 "Barlow Condensed";margin:0 0 8px}
+.sheet{background:var(--card);border:1px solid var(--line);border-radius:16px;overflow:hidden}
+.scroll{overflow-x:auto}
+table.pauta{border-collapse:collapse;width:100%;min-width:860px}
+.pauta th,.pauta td{border:1px solid var(--line);text-align:center;padding:6px 8px}
+.pauta thead th{font-weight:700;font-size:16px;line-height:1.1;text-transform:uppercase}
+.pauta th.day{text-align:center;font-size:20px;text-transform:none;background:var(--card);min-width:250px}
+th.am{background:var(--am);color:#14181a}th.pm{background:var(--pm);color:#fff}
+th.mar{background:var(--marH)}th.cor{background:var(--corH)}th.tot{background:#7be36a;color:#14181a}th.cas{background:var(--casH);color:#fff}th.bit{background:var(--bitH)}th.tod{background:var(--todH)}
+td.lab{text-align:left;font-size:17px;line-height:1.2;position:sticky;left:0;background:var(--card);z-index:1}
+td.lab b{display:inline-block;font:700 13px Barlow;padding:2px 7px;border-radius:6px;background:var(--line);margin-right:6px;vertical-align:2px}
+tr.hipo td.lab{background:light-dark(#bdf0b0,#234a1e)}
+td.c{font-size:28px;font-weight:600;min-width:84px;position:relative;font-variant-numeric:tabular-nums}
+td.c.z{color:var(--mut);opacity:.55}
+td.mar{background:var(--mar)}td.cor{background:var(--cor)}td.tot{font-weight:700}td.cas{background:var(--cas)}td.bit{background:var(--bit)}td.tod{background:var(--tod);font-weight:700}
+td.chg{box-shadow:inset 0 0 0 3px #e8a400;animation:pulse 1.2s ease 3}
+td.c sup{position:absolute;top:3px;right:5px;font:700 13px Barlow;color:var(--warn)}
+td.adj::after{content:"";position:absolute;left:5px;top:5px;width:7px;height:7px;border-radius:50%;background:#8a4fd1}
+body.edit td.c:not(.calc){cursor:pointer}body.edit td.c:not(.calc):hover{outline:2px dashed #8a4fd1;outline-offset:-4px}
+.meta{display:flex;flex-wrap:wrap;gap:6px 18px;padding:10px 14px;font-size:14px;color:var(--mut);border-top:1px solid var(--line)}
+.meta b{color:var(--ink);font-weight:600}
+.grid2{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:16px;margin-top:16px}
+@media(max-width:900px){.grid2{grid-template-columns:minmax(0,1fr)}}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:16px 18px}
+.card h3{margin:0 0 10px;font:700 22px/1.1 "Barlow Condensed"}
+table.t{width:100%;border-collapse:collapse;font-size:15px}
+.t th,.t td{padding:7px 8px;border-bottom:1px solid var(--line);text-align:right}
+.t th:first-child,.t td:first-child{text-align:left}
+.t th{font:600 15px "Barlow Condensed";color:var(--mut);text-transform:uppercase}
+.t td.n{font:600 20px "Barlow Condensed";font-variant-numeric:tabular-nums}
+.t tr.sum td{font-weight:700;border-bottom:0}
+.hist{list-style:none;margin:0;padding:0;max-height:360px;overflow:auto}
+.hist li{padding:8px 0;border-bottom:1px solid var(--line);font-size:14px}
+.hist .v{font:700 16px "Barlow Condensed";margin-right:6px}
+.tag{display:inline-block;font-size:12px;font-weight:700;padding:1px 7px;border-radius:6px;background:var(--line);margin-left:4px}
+.tag.late{background:var(--warn);color:#fff}
+.note{font-size:14px;color:var(--mut)}
+.ov{position:fixed;inset:0;background:rgba(10,12,12,.55);display:none;z-index:20;overflow:auto;padding:24px 12px}
+.ov.show{display:block}
+.panel{max-width:1100px;margin:0 auto;background:var(--card);border-radius:18px;padding:20px clamp(14px,3vw,28px)}
+.panel h2{margin:0 0 4px;font:700 30px/1.1 "Barlow Condensed"}
+.drop{display:block;border:2px dashed var(--casH);border-radius:14px;padding:22px;text-align:center;margin:14px 0;cursor:pointer;background:var(--cas)}
+.drop.over{background:var(--hot)}
+.drop input{display:none}
+.slots{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+@media(max-width:700px){.slots{grid-template-columns:minmax(0,1fr)}}
+.slot{border:1px solid var(--line);border-radius:12px;padding:10px 12px;font-size:14px}
+.slot b{display:block;font-size:15px}.slot.ok{border-color:var(--ok);box-shadow:inset 4px 0 0 var(--ok)}
+.row{display:flex;flex-wrap:wrap;gap:12px 18px;align-items:end;margin:14px 0}
+.row label{display:flex;flex-direction:column;gap:4px;font-size:14px;font-weight:600}
+.row input[type=number]{width:110px}
+.warns{margin:10px 0;padding:0;list-style:none}
+.warns li{padding:8px 12px;border-radius:10px;background:light-dark(#fff1de,#3d2a12);color:var(--warn);margin-bottom:6px;font-size:14px;font-weight:500}
+.acts{display:flex;gap:10px;justify-content:flex-end;flex-wrap:wrap;margin-top:14px}
+.pop{position:fixed;z-index:30;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;box-shadow:0 12px 32px rgba(0,0,0,.25);width:min(320px,92vw);display:none}
+.pop.show{display:block}.pop h4{margin:0 0 8px;font:700 18px "Barlow Condensed"}
+.pop label{display:block;font-size:13px;font-weight:600;margin-top:8px}.pop input{width:100%}
+.toast{position:fixed;bottom:18px;left:50%;transform:translateX(-50%);background:#14181a;color:#fff;padding:10px 18px;border-radius:10px;font-weight:600;display:none;z-index:40}
+.toast.show{display:block}
+body.tv .top .opt,body.tv .grid2,body.tv .meta{display:none}
+body.tv td.c{font-size:clamp(34px,4vw,60px)}body.tv td.lab{font-size:clamp(18px,1.6vw,26px)}
+body.tv main{max-width:none}
+@media print{.top .btn,.top select,.alert,#hist,#hist+*,.meta{display:none!important}.top{position:static;border:0}body{background:#fff}.grid2{grid-template-columns:1fr 1fr}td.c{font-size:22px}*{-webkit-print-color-adjust:exact;print-color-adjust:exact}}
+@media(max-width:600px){.brand{width:100%}td.c{font-size:22px;min-width:56px}.pauta th.day{min-width:170px;font-size:16px}td.lab{font-size:14px}}
+</style>
+</head>
+<body>
+<header class="top">
+  <div class="brand">Pauta de Producción · Cocina Compas<small id="dayTxt">Cargando…</small></div>
+  <span class="pill closed" id="estado"><i></i><span>—</span></span>
+  <select id="fecha" aria-label="Día de la pauta"></select>
+  <button class="btn opt" id="bSonido" type="button">Activar sonido</button>
+  <button class="btn opt" id="bCopiar" type="button">Copiar para Excel</button>
+  <button class="btn" id="bTV" type="button">Modo cocina</button>
+  <button class="btn opt" id="bAjustar" type="button" hidden>Ajustar celdas</button>
+  <button class="btn opt" id="bPrint" type="button">Imprimir</button>
+  <button class="btn opt" id="bLogin" type="button">Encargado</button>
+  <button class="btn pri opt" id="bCargar" type="button" hidden>Cargar archivos</button>
+  <span class="pill late" id="conn" hidden><i></i>Sin conexión · reintentando</span>
+</header>
+<main>
+  <section class="alert" id="alerta" aria-live="assertive">
+    <div class="grow"><h2 id="alertaT">Pauta actualizada</h2><ul id="alertaL"></ul></div>
+    <button class="btn pri" id="bVisto" type="button">Visto, ya lo revisé</button>
+  </section>
+  <div id="vista"></div>
+  <div class="grid2" id="extra" hidden>
+    <section class="card"><h3>Bitumix · pan y ensalada por área</h3><div id="bitArea"></div></section>
+    <section class="card"><h3>Historial del día</h3><ul class="hist" id="hist"></ul></section>
+  </div>
+</main>
+
+<div class="ov" id="ov" role="dialog" aria-modal="true" aria-labelledby="pT">
+  <div class="panel">
+    <h2 id="pT">Cargar archivos del día</h2>
+    <p class="note">Arrastra los Excel de Compas (Gestión de pedidos y Resumen de favoritos) y el de la selección Bitumix. Puedes subir solo el que cambió: los demás se mantienen como estaban publicados.</p>
+    <label class="drop" id="drop">Suelta aquí los archivos .xlsx o toca para elegirlos<input type="file" id="file" accept=".xlsx,.xls" multiple></label>
+    <div class="slots" id="slots"></div>
+    <div class="row">
+      <label>Fecha de la pauta<input type="date" id="pFecha"></label>
+      <label>Fruta Marina AM<input type="number" min="0" id="fMAM" value="0"></label>
+      <label>Fruta Corporativo<input type="number" min="0" id="fCOR" value="0"></label>
+      <label>Fruta Marina PM<input type="number" min="0" id="fMPM" value="0"></label>
+    </div>
+    <div class="row">
+      <label>Fijo Corporativo · Menú I<input type="number" min="0" id="jM1" value="0"></label>
+      <label>Fijo Corporativo · Menú II<input type="number" min="0" id="jM2" value="0"></label>
+      <label>Fijo Corporativo · Hipocalórico<input type="number" min="0" id="jHI" value="0"></label>
+      <span class="note" style="flex:1 1 220px">Pedidos que no vienen en el sistema de Compas. Se proponen solos de lunes a viernes; en fin de semana quedan en 0. Puedes cambiarlos para un día puntual (ej. festivo).</span>
+    </div>
+    <details><summary>Regla de clasificación Marina / Corporativo (almuerzo)</summary>
+      <div class="row">
+        <label>Centros de costo Marina<input type="text" id="cCC" placeholder="4100"></label>
+        <label>Departamentos Marina<input type="text" id="cDep" placeholder="Operaciones Marina"></label>
+      </div>
+      <p class="note">Un pedido de almuerzo cuyo centro de costo o departamento esté en estas listas va a Marina AM; el resto, a Corporativo. Todos los pedidos de cena van a Marina PM. Separa con comas.</p>
+    </details>
+    <ul class="warns" id="warns"></ul>
+    <h3 style="font:700 22px 'Barlow Condensed';margin:16px 0 8px">Vista previa <span class="note" id="prevNote"></span></h3>
+    <div class="sheet"><div class="scroll" id="prev"></div></div>
+    <div class="acts"><button class="btn" id="pCancel" type="button">Cancelar</button><button class="btn pri" id="pPub" type="button" disabled>Publicar pauta</button></div>
+  </div>
+</div>
+
+<div class="ov" id="ovL" role="dialog" aria-modal="true" aria-labelledby="lT">
+  <form class="panel" id="fLogin" style="max-width:420px">
+    <h2 id="lT">Ingreso encargado</h2>
+    <p class="note">Solo para quien carga los archivos o ajusta la pauta. El resto del equipo ve la pauta sin ingresar.</p>
+    <div class="row" style="flex-direction:column;align-items:stretch">
+      <label>Tu nombre<input type="text" id="lNom" autocomplete="name" required></label>
+      <label>Clave<input type="password" id="lClave" autocomplete="current-password" required></label>
+    </div>
+    <p class="note" id="lErr" style="color:var(--warn)"></p>
+    <div class="acts"><button class="btn" id="lCancel" type="button">Cancelar</button><button class="btn pri" type="submit">Ingresar</button></div>
+  </form>
+</div>
+<div class="pop" id="pop">
+  <h4 id="popT">Ajuste</h4>
+  <div class="note" id="popS"></div>
+  <label for="popV" id="popL">Corrección (+ / −)</label><input type="number" id="popV">
+  <label for="popN">Motivo</label><input type="text" id="popN" placeholder="Ej: aviso telefónico 09:20">
+  <div class="acts"><button class="btn" id="popX" type="button">Quitar</button><button class="btn" id="popC" type="button">Cancelar</button><button class="btn pri" id="popOk" type="button">Guardar</button></div>
+</div>
+<div class="toast" id="toast"></div>
+
+<script>
+{
+/* ===== Pega aquí la URL de la implementación del Apps Script (termina en /exec) ===== */
+const API='';
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const norm=s=>String(s??'').normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/\s+/g,' ').trim().toUpperCase();
+const TZ='America/Santiago',CORTE=600;
+const COLS=[['mAM','Marina AM','mar'],['corp','Corporativo','cor'],['mPM','Marina PM','mar'],['total','Total','tot'],['casino','Almuerzo Casino','cas'],['cena','Cena Casino','cas'],['bitumix','Bitumix','bit'],['todo','Total de todo','tod']];
+const CN=Object.fromEntries(COLS.map(c=>[c[0],c[1]]));
+const ROWS=['sopa','pan','ensalada','m1','m2','hipo','postre','fruta'];
+const RN={sopa:'Sopa',pan:'Pan',ensalada:'Ensalada',m1:'Menú I',m2:'Menú II',hipo:'Hipocalórico',postre:'Postre',fruta:'Fruta'};
+const CALC=['total','todo'];
+const S={list:[],clave:null,canWrite:!API,docs:{},sel:null,cfg:{cc:['4100'],dep:['Operaciones Marina'],fijos:{m1:1,m2:1,hipo:1}},seen:{},ac:null,parsed:{},names:{},myId:null};
+
+function cl(d=new Date()){const p=Object.fromEntries(new Intl.DateTimeFormat('en-CA',{timeZone:TZ,year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hour12:false}).formatToParts(d).map(x=>[x.type,x.value]));return{date:`${p.year}-${p.month}-${p.day}`,min:(+p.hour%24)*60+ +p.minute,hm:`${p.hour%24}:${p.minute}`.padStart(5,'0')}}
+const largo=f=>new Intl.DateTimeFormat('es-CL',{weekday:'long',day:'numeric',month:'long',year:'numeric',timeZone:'UTC'}).format(new Date(f+'T12:00:00Z'));
+const corto=f=>!/^\d{4}-\d{2}-\d{2}$/.test(f||'')?String(f||'¿?'):new Intl.DateTimeFormat('es-CL',{weekday:'short',day:'2-digit',month:'2-digit',timeZone:'UTC'}).format(new Date(f+'T12:00:00Z'));
+const hora=iso=>{try{return new Intl.DateTimeFormat('es-CL',{timeZone:TZ,hour:'2-digit',minute:'2-digit'}).format(new Date(iso))}catch{return''}};
+function lsGet(k){try{return JSON.parse(localStorage.getItem(k))}catch{return null}}
+function lsSet(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch{}}
+function toast(t){const e=$('toast');e.textContent=t;e.classList.add('show');clearTimeout(toast.t);toast.t=setTimeout(()=>e.classList.remove('show'),2600)}
+
+/* ---------- lectura de Excel ---------- */
+function toISO(v){
+  if(Object.prototype.toString.call(v)==='[object Date]'){const d=new Date(v.getTime()+6*36e5);return`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`}
+  if(typeof v==='number'&&v>30000){const d=new Date(Math.round((v-25569)*864e5));return d.toISOString().slice(0,10)}
+  const m=String(v||'').match(/(\d{1,2})[\/\-.](\d{1,2})[\/\-.](\d{4})/);if(m)return`${m[3]}-${m[2].padStart(2,'0')}-${m[1].padStart(2,'0')}`;
+  const n=String(v||'').match(/(\d{4})-(\d{2})-(\d{2})/);return n?n[0]:'';
+}
+const rowsOf=ws=>XLSX.utils.sheet_to_json(ws,{header:1,raw:true,defval:''});
+const hdrIdx=(rows,key)=>rows.findIndex(r=>r.some(c=>norm(c)===key));
+const colIdx=(h,...keys)=>{const n=h.map(norm);for(const k of keys){const i=n.indexOf(k);if(i>=0)return i}return -1};
+const genOf=rows=>{for(const r of rows.slice(0,6)){const t=String(r[0]||'');if(/generaci/i.test(t))return t.replace(/^.*?:\s*/,'')}return''};
+function codeOf(s){const n=norm(s);if(n==='MENU I'||n==='MENU 1')return'm1';if(n==='MENU II'||n==='MENU 2')return'm2';if(n.startsWith('HIPOCAL'))return'hipo';if(n.startsWith('NO ESTAR'))return'no';return null}
+
+function parseWB(wb,name){
+  const sn=wb.SheetNames.map(norm);
+  if(sn.includes('NOMINA')){
+    const r=rowsOf(wb.Sheets[wb.SheetNames[sn.indexOf('NOMINA')]]);const h=r[0];
+    const I={area:colIdx(h,'AREA'),alt:colIdx(h,'ALTERNATIVA'),desc:colIdx(h,'DESCRIPCION'),est:colIdx(h,'ESTADO'),nom:colIdx(h,'NOMBRE')};
+    const items=r.slice(1).filter(x=>String(x[I.nom]||'').trim()).map(x=>({area:String(x[I.area]||'Sin área').trim()||'Sin área',alt:norm(x[I.alt]),desc:String(x[I.desc]||'').trim(),est:norm(x[I.est])}));
+    let fecha='',total=null;const ri=sn.indexOf('RESUMEN');
+    if(ri>=0)for(const x of rowsOf(wb.Sheets[wb.SheetNames[ri]])){const k=norm(x[0]);if(k==='FECHA')fecha=toISO(x[1]);if(k.startsWith('TOTAL'))total=+x[1]||0}
+    if(!fecha){const m=name.match(/(\d{4}-\d{2}-\d{2})/);if(m)fecha=m[1]}
+    return{tipo:'bit',name,items,fecha,total,fechas:fecha?[fecha]:[]};
+  }
+  const r=rowsOf(wb.Sheets[wb.SheetNames[0]]);const t=norm(r[0]&&r[0][0]);
+  let i=hdrIdx(r,'TRABAJADOR');
+  if(i>=0||t.includes('PEDIDOS')){
+    const h=r[i];const I={serv:colIdx(h,'SERVICIO'),menu:colIdx(h,'MENU'),dep:colIdx(h,'DEPARTAMENTO'),cc:colIdx(h,'CENTRO DE COSTO'),f:colIdx(h,'FECHA'),nom:colIdx(h,'TRABAJADOR')};
+    const items=r.slice(i+1).filter(x=>String(x[I.nom]||'').trim()).map(x=>({nom:String(x[I.nom]).trim(),serv:norm(x[I.serv]),menu:String(x[I.menu]||'').trim(),dep:String(x[I.dep]||'').trim(),cc:String(x[I.cc]||'').trim(),f:toISO(x[I.f])}));
+    return{tipo:'ped',name,items,gen:genOf(r),fechas:[...new Set(items.map(x=>x.f))].filter(Boolean)};
+  }
+  i=hdrIdx(r,'ITEMS');
+  if(i>=0||t.includes('FAVORITOS')){
+    const h=r[i];const I={nom:colIdx(h,'NOMBRE'),it:colIdx(h,'ITEMS'),q:colIdx(h,'CANTIDAD'),serv:colIdx(h,'SERVICIOS','SERVICIO'),f:colIdx(h,'FECHA')};
+    const items=r.slice(i+1).filter(x=>String(x[I.nom]||'').trim()).map(x=>({menu:String(x[I.nom]).trim(),item:String(x[I.it]||'').trim(),q:+x[I.q]||0,serv:norm(x[I.serv]),f:toISO(x[I.f])}));
+    return{tipo:'fav',name,items,gen:genOf(r),fechas:[...new Set(items.map(x=>x.f))].filter(Boolean)};
+  }
+  return null;
+}
+
+/* ---------- cálculo ---------- */
+const z3=()=>({m1:{mAM:0,corp:0,mPM:0},m2:{mAM:0,corp:0,mPM:0},hipo:{mAM:0,corp:0,mPM:0}});
+function srcPed(p,f,cfg,W){
+  const b=z3(),cc=cfg.cc.map(norm),dep=cfg.dep.map(norm);let n=0;
+  for(const x of p.items){if(x.f!==f)continue;const k=codeOf(x.menu);
+    if(!k){W.push(`Pedido de ${x.nom}: menú "${x.menu}" no reconocido, no se contó.`);continue}if(k==='no')continue;
+    const col=x.serv.startsWith('CENA')?'mPM':(cc.includes(norm(x.cc))||dep.includes(norm(x.dep)))?'mAM':'corp';
+    if(!x.serv.startsWith('CENA')&&!x.serv.startsWith('ALMUERZO'))W.push(`Pedido de ${x.nom}: servicio "${x.serv}" se asignó a ${CN[col]}.`);
+    b[k][col]++;n++}
+  return{b,n,gen:p.gen,file:p.name};
+}
+function srcFav(p,f,W){
+  const b={m1:{alm:0,cena:0},m2:{alm:0,cena:0},hipo:{alm:0,cena:0}},pl={};
+  for(const x of p.items){if(x.f!==f)continue;const k=codeOf(x.menu);if(!k){W.push(`Favoritos: "${x.menu}" no reconocido.`);continue}if(k==='no')continue;
+    b[k][x.serv.startsWith('CENA')?'cena':'alm']+=x.q;if(x.item)pl[k]=x.item}
+  return{b,pl,gen:p.gen,file:p.name};
+}
+function srcBit(p,W){
+  const A={};let menu=0,hipo=0,no=0,pl={};
+  for(const x of p.items){if(x.est&&x.est!=='ACTIVO')continue;
+    const k=x.alt.startsWith('HIPOCAL')?'hipo':x.alt.startsWith('MENU')?'menu':null;
+    if(!k){no++;continue}A[x.area]=A[x.area]||{menu:0,hipo:0};A[x.area][k]++;k==='menu'?menu++:hipo++;if(x.desc)pl[k]=x.desc}
+  if(p.total!=null&&p.total!==menu+hipo)W.push(`Bitumix: la hoja Resumen dice ${p.total} porciones y la nómina suma ${menu+hipo}. Se usa la nómina.`);
+  return{areas:Object.entries(A).map(([area,v])=>({area,...v})).sort((a,b)=>(b.menu+b.hipo)-(a.menu+a.hipo)),menu,hipo,total:menu+hipo,no,pl,file:p.name};
+}
+function build(d){
+  const P=d.ped?.b||z3(),F=d.fav?.b||{m1:{},m2:{},hipo:{}},B=d.bit,fr=d.fruta||{},aj=d.ajustes||{},g={};
+  const A=(r,c,v)=>{const a=aj[r+'.'+c];return Math.max(0,v+(a?+a.d||0:0))};
+  const FJ=d.fijos||{};
+  for(const k of['m1','m2','hipo'])g[k]={mAM:A(k,'mAM',P[k].mAM),corp:A(k,'corp',P[k].corp+(+FJ[k]||0)),mPM:A(k,'mPM',P[k].mPM),casino:A(k,'casino',F[k].alm||0),cena:A(k,'cena',F[k].cena||0),bitumix:A(k,'bitumix',0)};
+  const din=c=>g.m1[c]+g.m2[c]+g.hipo[c];
+  for(const r of['sopa','pan','ensalada']){g[r]={};for(const c of['mAM','corp','mPM','casino','cena'])g[r][c]=A(r,c,din(c));g[r].bitumix=A(r,'bitumix',r==='sopa'?0:(B?.total||0))}
+  g.fruta={};g.postre={};
+  for(const c of['mAM','corp','mPM','casino','cena','bitumix']){const f=['mAM','corp','mPM'].includes(c)?(+fr[c]||0):0;g.fruta[c]=A('fruta',c,f);g.postre[c]=A('postre',c,['mAM','corp','mPM'].includes(c)?Math.max(0,din(c)-f):0)}
+  for(const r of ROWS){const x=g[r];x.total=x.mAM+x.corp+x.mPM;x.todo=x.total+x.casino+x.cena+x.bitumix}
+  return g;
+}
+function diff(a,b){const out=[];if(!a)return out;for(const r of ROWS)for(const[c]of COLS){if(c==='total')continue;const x=a[r]?.[c]??0,y=b[r]?.[c]??0;if(x!==y)out.push([r,c,x,y])}return out}
+const showCena=d=>!!d&&ROWS.some(r=>(d.grid?.[r]?.cena||0)>0);
+
+/* ---------- render ---------- */
+function platoLabel(d,k){const n=d?.platos?.[k];return`<b>${esc(RN[k])}</b>${esc(n||'')}`}
+function tableHTML(d,g,chg,adjMap){
+  const cena=ROWS.some(r=>(g[r].cena||0)>0);const cols=COLS.filter(c=>c[0]!=='cena'||cena);
+  const ch=new Map((chg||[]).map(x=>[x[0]+'.'+x[1],x]));
+  let h=`<table class="pauta"><thead><tr><th class="day" rowspan="2">${esc(largo(d.fecha))}</th><th class="am" colspan="2">AM</th><th class="pm">PM</th>`;
+  for(const[c,n,k]of cols.slice(3))h+=`<th class="${k}" rowspan="2">${esc(n)}</th>`;
+  h+=`</tr><tr><th class="mar">Marina AM</th><th class="cor">Corporativo</th><th class="mar">Marina PM</th></tr></thead><tbody>`;
+  for(const r of ROWS){
+    h+=`<tr class="${r}"><td class="lab">${['m1','m2','hipo'].includes(r)?platoLabel(d,r):esc(RN[r])}</td>`;
+    for(const[c,,k]of cols){const v=g[r][c]||0,key=r+'.'+c,x=ch.get(key),dlt=x?x[3]-x[2]:0;
+      h+=`<td class="c ${k}${v?'':' z'}${x?' chg':''}${adjMap&&adjMap[key]?' adj':''}${CALC.includes(c)?' calc':''}" data-r="${r}" data-c="${c}" tabindex="${CALC.includes(c)?-1:0}" title="${x?esc(`Antes: ${x[2]}`):''}">${v}${x?`<sup>${dlt>0?'+':''}${dlt}</sup>`:''}</td>`}
+    h+='</tr>'}
+  return h+'</tbody></table>';
+}
+function render(){
+  const d=S.docs[S.sel];
+  $('fecha').innerHTML=[...new Set([...S.list.map(x=>x.fecha),...Object.keys(S.docs)])].sort().reverse().map(f=>`<option value="${esc(f)}"${f===S.sel?' selected':''}>${esc(corto(f))}${f===cl().date?' (hoy)':''}</option>`).join('')||'<option>Sin pautas</option>';
+  estado();
+  if(!d){$('vista').innerHTML=`<div class="empty"><h2>Aún no hay pauta publicada</h2><p class="note">${S.canWrite?'Toca «Cargar archivos» y sube los Excel del día. El equipo la verá aquí al instante.':'Cuando se publique la pauta del día aparecerá aquí automáticamente.'}</p></div>`;$('extra').hidden=true;$('dayTxt').textContent=API?'Compartida en línea':'Modo prueba: falta configurar la URL del Apps Script';return}
+  const seen=S.seen[S.sel]??d.v,pend=(d.historial||[]).filter(h=>h.v>seen),chg=merge(pend);
+  $('dayTxt').textContent=`${largo(d.fecha)} · versión ${d.v} · ${hora(d.updatedAt)}`;
+  const f=d.fuentes||{};
+  $('vista').innerHTML=`<div class="sheet"><div class="scroll">${tableHTML(d,d.grid,chg,d.ajustes)}</div><div class="meta">
+    <span>Pedidos Compas: <b>${esc(f.ped?f.ped.n+' pedidos'+(f.ped.gen?' · gen. '+f.ped.gen:''):'sin cargar')}</b></span>
+    <span>Fijo Corporativo: <b>${esc(d.fijos?`${d.fijos.m1} MI · ${d.fijos.m2} MII · ${d.fijos.hipo} hipo`:'—')}</b></span>
+    <span>Favoritos Compas: <b>${esc(f.fav?(f.fav.gen?'gen. '+f.fav.gen:'cargado'):'sin cargar')}</b></span>
+    <span>Bitumix: <b>${esc(d.bit?`${d.bit.menu} menú + ${d.bit.hipo} hipo = ${d.bit.total}`:'sin cargar')}</b></span>
+    ${Object.keys(d.ajustes||{}).length?'<span><b style="color:#8a4fd1">●</b> celda con ajuste manual</span>':''}</div></div>`;
+  $('extra').hidden=false;
+  const B=d.bit;
+  $('bitArea').innerHTML=B?`<table class="t"><thead><tr><th>Área</th><th>Menú</th><th>Hipo</th><th>Pan</th><th>Ensalada</th></tr></thead><tbody>${B.areas.map(a=>`<tr><td>${esc(a.area)}</td><td class="n">${a.menu}</td><td class="n">${a.hipo}</td><td class="n">${a.menu+a.hipo}</td><td class="n">${a.menu+a.hipo}</td></tr>`).join('')}<tr class="sum"><td>Total</td><td class="n">${B.menu}</td><td class="n">${B.hipo}</td><td class="n">${B.total}</td><td class="n">${B.total}</td></tr></tbody></table><p class="note">${B.no?`${B.no} trabajador(es) marcaron «No estaré». `:''}Platos de fondo Bitumix: ${esc(B.pl?.menu||'—')} / ${esc(B.pl?.hipo||'—')}.</p>`:'<p class="note">No se cargó selección Bitumix para este día.</p>';
+  const H=d.historial||[];
+  $('hist').innerHTML=H.map(h=>`<li><span class="v">v${h.v}</span>${esc(hora(h.at))} · ${esc(h.by||'—')}${h.tardia?'<span class="tag late">después de 10:00</span>':''}${(h.src||[]).map(s=>`<span class="tag">${esc(s)}</span>`).join('')}<div class="note">${h.nota?esc(h.nota)+'. ':''}${h.cambios?.length?esc(h.cambios.filter(x=>x[1]!=='todo').slice(0,8).map(txtCambio).join(' · '))+(h.cambios.length>8?' …':''):(h.v===1?'Primera publicación':'Sin cambios en cantidades')}</div></li>`).join('');
+  alerta(d,pend,chg);
+}
+const txtCambio=x=>`${RN[x[0]]} ${CN[x[1]]}: ${x[2]}→${x[3]}`;
+function merge(pend){const m=new Map();for(const h of[...pend].reverse())for(const x of h.cambios||[]){const k=x[0]+'.'+x[1];m.has(k)?m.get(k)[3]=x[3]:m.set(k,[...x])}return[...m.values()].filter(x=>x[2]!==x[3])}
+function alerta(d,pend,chg){
+  const on=pend.length>0;$('alerta').classList.toggle('show',on);
+  document.title=on?'● Pauta actualizada':'Pauta de Producción SH';
+  if(!on)return;
+  $('alertaT').textContent=`Pauta actualizada a las ${hora(d.updatedAt)} (versión ${d.v})`;
+  const lst=chg.filter(x=>x[1]!=='todo');
+  $('alertaL').innerHTML=(lst.length?lst.map(x=>`<li><b>${esc(RN[x[0]])}</b> · ${esc(CN[x[1]])}: ${x[2]} → <b>${x[3]}</b></li>`):['<li>Se recargaron archivos sin cambios en cantidades.</li>']).join('');
+}
+function estado(){
+  const n=cl(),f=S.sel,e=$('estado');let c='closed',t='Sin pauta';
+  if(f){if(f>n.date){c='open';t='Recibe cambios hasta 10:00 del día'}else if(f===n.date){const r=CORTE-n.min;if(r>0){c='open';t=`Recibe cambios · cierra 10:00 (${r>=60?Math.floor(r/60)+' h ':''}${r%60} min)`}else{c='closed';t='Cerrada a las 10:00'}}else t='Día cerrado';
+    const d=S.docs[f];if(d&&(d.historial||[])[0]?.tardia){c='late';t+=' · hubo cambio tardío'}}
+  e.className='pill '+c;e.lastElementChild.textContent=t;
+}
+
+/* ---------- alertas ---------- */
+function beep(){if(!S.ac)return;try{const t=S.ac.currentTime;[0,.22,.44].forEach((o,i)=>{const os=S.ac.createOscillator(),g=S.ac.createGain();os.frequency.value=i===2?1175:880;g.gain.setValueAtTime(.0001,t+o);g.gain.exponentialRampToValueAtTime(.35,t+o+.02);g.gain.exponentialRampToValueAtTime(.0001,t+o+.18);os.connect(g).connect(S.ac.destination);os.start(t+o);os.stop(t+o+.2)})}catch{}}
+$('bSonido').onclick=()=>{try{S.ac=S.ac||new (window.AudioContext||window.webkitAudioContext)();S.ac.resume();beep();$('bSonido').textContent='Sonido activo';$('bSonido').classList.add('on')}catch{toast('Este navegador no permite sonido')}};
+$('bVisto').onclick=()=>{const d=S.docs[S.sel];if(!d)return;S.seen[S.sel]=d.v;lsSet('pauta.seen',S.seen);render()};
+
+/* ---------- datos compartidos ---------- */
+async function api(p){const r=await fetch(API+'?'+new URLSearchParams({...p,t:Date.now()}));return r.json()}
+async function post(b){const r=await fetch(API,{method:'POST',body:JSON.stringify({...b,clave:S.clave})});return r.json()}
+function onDocs(arr){
+  const hoy=cl().date;let ring=false;
+  for(const d of arr){if(!d||!d.fecha||!d.grid)continue;const f=d.fecha,before=S.docs[f];S.docs[f]=d;
+    if(S.seen[f]==null)S.seen[f]=before?before.v:d.v;
+    else if(d.v>S.seen[f]&&(!before||before.v<d.v)&&d.updatedBy!==S.myId){ring=true;if(f!==S.sel&&f>=hoy)S.sel=f}}
+  lsSet('pauta.seen',S.seen);render();if(ring)beep();
+}
+let cargando=false;
+async function refrescar(){
+  if(!API||cargando)return;cargando=true;
+  try{
+    const L=await api({action:'list'});if(!L.ok)throw 0;S.list=L.items||[];
+    const hoy=cl().date;
+    if(!S.sel||!S.list.some(x=>x.fecha===S.sel))S.sel=S.list.some(x=>x.fecha===hoy)?hoy:(S.list[0]?.fecha||null);
+    const need=S.list.filter(x=>(x.fecha===S.sel||x.fecha===hoy||S.docs[x.fecha])&&S.docs[x.fecha]?.v!==x.v);
+    const got=[];for(const x of need){const g=await api({action:'get',fecha:x.fecha});if(g.ok&&g.doc)got.push(g.doc)}
+    $('conn').hidden=true;onDocs(got);
+  }catch{$('conn').hidden=false}
+  cargando=false;
+}
+async function guardar(f,d){
+  if(!API){S.docs[f]=d;S.seen[f]=d.v;S.sel=f;render();toast('Modo prueba: guardado solo en esta pantalla');return true}
+  try{const r=await post({action:'save',doc:d});
+    if(r.ok){S.docs[f]=d;S.seen[f]=d.v;lsSet('pauta.seen',S.seen);S.sel=f;if(!S.list.some(x=>x.fecha===f))S.list.push({fecha:f,v:d.v});render();toast(`Pauta v${d.v} publicada`);return true}
+    if(r.error==='conflicto'){toast('Alguien publicó recién: revisa la pauta actualizada y vuelve a cargar');await refrescar();return false}
+    if(r.error==='clave'){salir();toast('La clave ya no es válida, vuelve a ingresar');return false}
+    toast('No se pudo publicar: '+(r.error||'error'));return false;
+  }catch{toast('Sin conexión, no se publicó. Reintenta');return false}
+}
+async function guardarCfg(){if(!API)return;try{await post({action:'saveConfig',cfg:S.cfg})}catch{}}
+/* ---------- panel de carga ---------- */
+let P={};
+function fijosDef(f){const prev=S.docs[f];if(prev?.fijos)return prev.fijos;const dw=new Date(f+'T12:00:00Z').getUTCDay();return dw>=1&&dw<=5?S.cfg.fijos:{m1:0,m2:0,hipo:0}}
+function setFijos(f){const j=fijosDef(f);$('jM1').value=j.m1||0;$('jM2').value=j.m2||0;$('jHI').value=j.hipo||0}
+function abrirPanel(){P={files:{}};const d=S.docs[S.sel];$('pFecha').value=S.sel||cl().date;const fr=d?.fruta||{};$('fMAM').value=fr.mAM||0;$('fCOR').value=fr.corp||0;$('fMPM').value=fr.mPM||0;$('cCC').value=S.cfg.cc.join(', ');$('cDep').value=S.cfg.dep.join(', ');setFijos($('pFecha').value);$('ov').classList.add('show');preview()}
+const cerrar=()=>$('ov').classList.remove('show');
+async function leer(list){
+  for(const f of list){try{const wb=XLSX.read(await f.arrayBuffer(),{type:'array',cellDates:true});const p=parseWB(wb,f.name);if(!p){toast(`${f.name}: formato no reconocido`);continue}P.files[p.tipo]=p}catch{toast(`No se pudo leer ${f.name}`)}}
+  const fs={};for(const p of Object.values(P.files))for(const x of p.fechas)if(x)fs[x]=(fs[x]||0)+1;
+  const best=Object.entries(fs).sort((a,b)=>b[1]-a[1]||(a[0]<b[0]?1:-1))[0];
+  if(best&&best[0]!==$('pFecha').value){$('pFecha').value=best[0];setFijos(best[0]);const ex=S.docs[best[0]]?.fruta||{};$('fMAM').value=ex.mAM||0;$('fCOR').value=ex.corp||0;$('fMPM').value=ex.mPM||0}
+  preview();
+}
+function armar(){
+  const f=$('pFecha').value,W=[],prev=S.docs[f];
+  const cfg={cc:$('cCC').value.split(',').map(s=>s.trim()).filter(Boolean),dep:$('cDep').value.split(',').map(s=>s.trim()).filter(Boolean)};
+  const d=prev?JSON.parse(JSON.stringify(prev)):{fecha:f,v:0,historial:[],ajustes:{},fuentes:{},platos:{}};
+  d.fecha=f;const src=[];
+  for(const p of Object.values(P.files))if(p.fechas.length&&!p.fechas.includes(f))W.push(`${p.name} no trae datos del ${corto(f)} (trae: ${p.fechas.map(corto).join(', ')}).`);
+  if(P.files.ped){const s=srcPed(P.files.ped,f,cfg,W);d.ped={b:s.b};d.fuentes.ped={n:s.n,gen:s.gen,file:s.file};src.push('Pedidos')}
+  if(P.files.fav){const s=srcFav(P.files.fav,f,W);d.fav={b:s.b};d.fuentes.fav={gen:s.gen,file:s.file};Object.assign(d.platos,s.pl);src.push('Favoritos')}
+  if(P.files.bit){if(P.files.bit.fecha&&P.files.bit.fecha!==f)W.push(`La selección Bitumix es del ${corto(P.files.bit.fecha)}, no del ${corto(f)}.`);const s=srcBit(P.files.bit,W);d.bit=s;src.push('Bitumix')}
+  d.fruta={mAM:+$('fMAM').value||0,corp:+$('fCOR').value||0,mPM:+$('fMPM').value||0};
+  d.fijos={m1:+$('jM1').value||0,m2:+$('jM2').value||0,hipo:+$('jHI').value||0};
+  if(!d.ped)W.push('Falta el archivo de Gestión de pedidos de Compas (Marina y Corporativo quedarán en 0).');
+  if(!d.fav)W.push('Falta el Resumen de favoritos de Compas (Almuerzo Casino quedará en 0).');
+  if(!d.bit)W.push('Falta la selección Bitumix (pan y ensalada Bitumix quedarán en 0).');
+  for(const c of['mAM','corp','mPM']){const n=['m1','m2','hipo'].reduce((a,k)=>a+(d.ped?.b?.[k]?.[c]||0)+(c==='corp'?d.fijos[k]:0),0);if(d.fruta[c]>n)W.push(`Fruta ${CN[c]} (${d.fruta[c]}) es mayor que los comensales (${n}).`)}
+  const n=cl();if(f===n.date&&n.min>=CORTE)W.push(`Son las ${n.hm}: el plazo de actualización (10:00) ya pasó. Si publicas, quedará marcado como cambio tardío.`);
+  if(f<n.date)W.push(`Estás cargando la pauta de un día anterior (${corto(f)}).`);
+  d.grid=build(d);
+  return{d,W,cfg,src,prev,cambios:diff(prev?.grid,d.grid)};
+}
+function preview(){
+  const slot=(k,t)=>{const p=P.files[k],prev=S.docs[$('pFecha').value];return`<div class="slot${p?' ok':''}"><b>${t}</b>${p?esc(p.name)+(p.gen?'<br>Generado '+esc(p.gen):''):(prev&&prev[k==='bit'?'bit':k]?'Se mantiene lo publicado':'Sin archivo')}</div>`};
+  $('slots').innerHTML=slot('ped','Gestión de pedidos (Compas)')+slot('fav','Resumen de favoritos (Compas)')+slot('bit','Selección Bitumix');
+  const any=Object.keys(P.files).length,hasPrev=!!S.docs[$('pFecha').value];
+  if(!any&&!hasPrev){$('warns').innerHTML='';$('prev').innerHTML='<p class="note" style="padding:16px">Sube al menos un archivo para ver la pauta.</p>';$('pPub').disabled=true;return}
+  const A=armar();P.A=A;
+  $('warns').innerHTML=A.W.map(w=>`<li>${esc(w)}</li>`).join('');
+  $('prev').innerHTML=tableHTML(A.d,A.d.grid,A.cambios,A.d.ajustes);
+  $('prevNote').textContent=A.prev?(A.cambios.length?`${A.cambios.filter(x=>x[1]!=='todo').length} celda(s) cambian respecto a la versión ${A.prev.v}`:'sin cambios respecto a lo publicado'):'';
+  $('pPub').disabled=!S.canWrite;
+}
+async function publicar(){
+  const A=P.A||armar(),n=cl(),d=A.d;if(!A)return;
+  d.v=(A.prev?.v||0)+1;d.updatedAt=new Date().toISOString();d.updatedBy=S.myId||'';
+  const tardia=d.fecha===n.date&&n.min>=CORTE;
+  d.historial=[{v:d.v,at:d.updatedAt,by:S.myId||'',tardia,src:A.src,cambios:A.cambios},...(d.historial||[])].slice(0,40);
+  const cfgCh=A.cfg.cc.join()!==S.cfg.cc.join()||A.cfg.dep.join()!==S.cfg.dep.join();S.cfg={...S.cfg,...A.cfg};
+  $('pPub').disabled=true;if(await guardar(d.fecha,d))cerrar();$('pPub').disabled=false;if(cfgCh)guardarCfg();
+}
+$('bCargar').onclick=abrirPanel;$('pCancel').onclick=cerrar;$('pPub').onclick=publicar;
+$('file').onchange=e=>{leer([...e.target.files]);e.target.value=''};
+const dr=$('drop');dr.ondragover=e=>{e.preventDefault();dr.classList.add('over')};dr.ondragleave=()=>dr.classList.remove('over');
+dr.ondrop=e=>{e.preventDefault();dr.classList.remove('over');leer([...e.dataTransfer.files])};
+$('pFecha').addEventListener('change',()=>setFijos($('pFecha').value));
+for(const id of['pFecha','fMAM','fCOR','fMPM','cCC','cDep','jM1','jM2','jHI'])$(id).addEventListener('change',preview);
+$('ov').addEventListener('keydown',e=>{if(e.key==='Escape')cerrar()});
+
+/* ---------- ajustes manuales por celda ---------- */
+let PK=null;
+$('bAjustar').onclick=()=>{document.body.classList.toggle('edit');$('bAjustar').classList.toggle('on');toast(document.body.classList.contains('edit')?'Toca una celda para corregirla':'Ajustes desactivados')};
+$('vista').addEventListener('click',e=>{
+  const td=e.target.closest('td.c');if(!td||!document.body.classList.contains('edit')||td.classList.contains('calc'))return;
+  const d=S.docs[S.sel];if(!d)return;const r=td.dataset.r,c=td.dataset.c,key=r+'.'+c,a=d.ajustes?.[key];PK={r,c,key};
+  const fr=r==='fruta'&&['mAM','corp','mPM'].includes(c);
+  $('popT').textContent=`${RN[r]} · ${CN[c]}`;$('popS').textContent=`Valor actual: ${d.grid[r][c]}`;
+  $('popL').textContent=fr?'Cantidad de fruta':'Corrección sobre lo calculado (+ / −)';PK.fr=fr;
+  $('popV').value=fr?(d.fruta?.[c]||0):(a?.d||0);$('popN').value=a?.nota||'';
+  const b=td.getBoundingClientRect(),p=$('pop');p.classList.add('show');
+  p.style.left=Math.max(8,Math.min(innerWidth-p.offsetWidth-8,b.left))+'px';p.style.top=Math.min(innerHeight-p.offsetHeight-8,b.bottom+6)+'px';$('popV').focus();
+});
+const popClose=()=>{$('pop').classList.remove('show');PK=null};
+async function popSave(quitar){
+  if(!PK)return;const prev=S.docs[S.sel],d=JSON.parse(JSON.stringify(prev)),v=Math.round(+$('popV').value||0),nota=$('popN').value.trim();
+  d.ajustes=d.ajustes||{};
+  if(PK.fr){d.fruta={...d.fruta,[PK.c]:quitar?0:Math.max(0,v)}}
+  else if(quitar||!v)delete d.ajustes[PK.key];else d.ajustes[PK.key]={d:v,nota};
+  d.grid=build(d);const cambios=diff(prev.grid,d.grid);
+  d.v=prev.v+1;d.updatedAt=new Date().toISOString();d.updatedBy=S.myId||'';const n=cl();
+  d.historial=[{v:d.v,at:d.updatedAt,by:S.myId||'',tardia:d.fecha===n.date&&n.min>=CORTE,src:['Ajuste manual'],nota:`${RN[PK.r]} ${CN[PK.c]}${PK.fr?` = ${v}`:quitar?': ajuste quitado':` ${v>0?'+':''}${v}`}${nota?' — '+nota:''}`,cambios},...(d.historial||[])].slice(0,40);
+  popClose();await guardar(d.fecha,d);
+}
+$('popOk').onclick=()=>popSave(false);$('popX').onclick=()=>popSave(true);$('popC').onclick=popClose;
+$('pop').addEventListener('keydown',e=>{if(e.key==='Enter')popSave(false);if(e.key==='Escape')popClose()});
+
+/* ---------- otros controles ---------- */
+$('fecha').onchange=async e=>{S.sel=e.target.value;render();if(API&&!S.docs[S.sel]){const g=await api({action:'get',fecha:S.sel}).catch(()=>null);if(g?.ok&&g.doc)onDocs([g.doc])}};
+$('bPrint').onclick=()=>window.print();
+$('bTV').onclick=async()=>{const on=document.body.classList.toggle('tv');$('bTV').classList.toggle('on',on);try{on?await document.documentElement.requestFullscreen():document.fullscreenElement&&await document.exitFullscreen()}catch{}};
+document.addEventListener('fullscreenchange',()=>{if(!document.fullscreenElement){document.body.classList.remove('tv');$('bTV').classList.remove('on')}});
+$('bCopiar').onclick=async()=>{const d=S.docs[S.sel];if(!d)return;const cena=showCena(d),cols=COLS.filter(c=>c[0]!=='cena'||cena);
+  const t=[[largo(d.fecha),...cols.map(c=>c[1])].join('\t'),...ROWS.map(r=>[(['m1','m2','hipo'].includes(r)&&d.platos?.[r])?d.platos[r]:RN[r],...cols.map(c=>d.grid[r][c[0]]||0)].join('\t'))].join('\n');
+  try{await navigator.clipboard.writeText(t);toast('Copiada: pega en Excel con Ctrl+V')}catch{toast('No se pudo copiar')}};
+setInterval(estado,30000);
+S.seen=lsGet('pauta.seen')||{};
+render();
+
+/* ---------- ingreso encargado ---------- */
+function permisos(){$('bCargar').hidden=!S.canWrite;$('bAjustar').hidden=!S.canWrite;$('bLogin').textContent=S.clave?`Salir (${S.myId})`:'Encargado';render()}
+function salir(){S.clave=null;S.myId=null;S.canWrite=!API;try{localStorage.removeItem('pauta.auth')}catch{}document.body.classList.remove('edit');permisos()}
+$('bLogin').onclick=()=>{if(S.clave){salir();return}$('lErr').textContent='';$('lNom').value=lsGet('pauta.nombre')||'';$('ovL').classList.add('show');$('lNom').focus()};
+$('lCancel').onclick=()=>$('ovL').classList.remove('show');
+$('fLogin').onsubmit=async e=>{e.preventDefault();const nom=$('lNom').value.trim(),clave=$('lClave').value;
+  if(!API){S.myId=nom;S.canWrite=true;$('ovL').classList.remove('show');permisos();return}
+  try{const r=await fetch(API,{method:'POST',body:JSON.stringify({action:'login',clave})}).then(x=>x.json());
+    if(!r.ok){$('lErr').textContent='Clave incorrecta';return}
+    S.clave=clave;S.myId=nom;S.canWrite=true;lsSet('pauta.auth',{clave,nom});lsSet('pauta.nombre',nom);$('lClave').value='';$('ovL').classList.remove('show');permisos()}
+  catch{$('lErr').textContent='Sin conexión con el servidor'}};
+
+/* ---------- conexión ---------- */
+(async()=>{
+  const au=lsGet('pauta.auth');if(au&&API){S.clave=au.clave;S.myId=au.nom;S.canWrite=true}
+  permisos();
+  if(!API)return;
+  try{const c=await api({action:'config'});if(c.ok&&c.cfg)S.cfg={...S.cfg,...c.cfg}}catch{}
+  await refrescar();
+  /* cada 30 s entre 06:00 y 14:00 (hora Chile) con la pestaña visible; si no, cada 5 min */
+  let last=Date.now();
+  setInterval(()=>{const m=cl().min,vis=document.visibilityState==='visible',fast=vis&&m>=360&&m<840;if(Date.now()-last>=(fast?30e3:300e3)){last=Date.now();refrescar()}},5000);
+  document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'){last=Date.now();refrescar()}});
+})();
+}
+</script>
+</body>
+</html>
