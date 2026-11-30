@@ -394,7 +394,7 @@ function onDocs(arr){
   const hoy=cl().date;let ring=false;
   for(const d of arr){if(!d||!d.fecha||!d.grid)continue;const f=d.fecha,before=S.docs[f];S.docs[f]=d;
     if(S.seen[f]==null)S.seen[f]=before?before.v:d.v;
-    else if(d.v>S.seen[f]&&(!before||before.v<d.v)&&d.updatedBy!==S.myId){ring=true;if(f!==S.sel&&f>=hoy)S.sel=f}}
+    else if(d.v>S.seen[f]&&(!before||before.v<d.v)&&d.updatedDev!==S.dev){ring=true;if(f!==S.sel&&f>=hoy)S.sel=f}}
   lsSet('pauta.seen',S.seen);render();if(ring)beep();
 }
 let cargando=false;
@@ -466,7 +466,7 @@ function preview(){
 }
 async function publicar(){
   const A=P.A||armar(),n=cl(),d=A.d;if(!A)return;
-  d.v=(A.prev?.v||0)+1;d.updatedAt=new Date().toISOString();d.updatedBy=S.myId||'';
+  d.v=(A.prev?.v||0)+1;d.updatedAt=new Date().toISOString();d.updatedBy=S.myId||'';d.updatedDev=S.dev;
   const tardia=d.fecha===n.date&&n.min>=CORTE;
   d.historial=[{v:d.v,at:d.updatedAt,by:S.myId||'',tardia,src:A.src,cambios:A.cambios},...(d.historial||[])].slice(0,40);
   const cfgCh=A.cfg.cc.join()!==S.cfg.cc.join()||A.cfg.dep.join()!==S.cfg.dep.join();S.cfg={...S.cfg,...A.cfg};
@@ -500,7 +500,7 @@ async function popSave(quitar){
   if(PK.fr){d.fruta={...d.fruta,[PK.c]:quitar?0:Math.max(0,v)}}
   else if(quitar||!v)delete d.ajustes[PK.key];else d.ajustes[PK.key]={d:v,nota};
   d.grid=build(d);const cambios=diff(prev.grid,d.grid);
-  d.v=prev.v+1;d.updatedAt=new Date().toISOString();d.updatedBy=S.myId||'';const n=cl();
+  d.v=prev.v+1;d.updatedAt=new Date().toISOString();d.updatedBy=S.myId||'';d.updatedDev=S.dev;const n=cl();
   d.historial=[{v:d.v,at:d.updatedAt,by:S.myId||'',tardia:d.fecha===n.date&&n.min>=CORTE,src:['Ajuste manual'],nota:`${RN[PK.r]} ${CN[PK.c]}${PK.fr?` = ${v}`:quitar?': ajuste quitado':` ${v>0?'+':''}${v}`}${nota?' — '+nota:''}`,cambios},...(d.historial||[])].slice(0,40);
   popClose();await guardar(d.fecha,d);
 }
@@ -517,6 +517,7 @@ $('bCopiar').onclick=async()=>{const d=S.docs[S.sel];if(!d)return;const cena=sho
   try{await navigator.clipboard.writeText(t);toast('Copiada: pega en Excel con Ctrl+V')}catch{toast('No se pudo copiar')}};
 setInterval(estado,30000);
 S.seen=lsGet('pauta.seen')||{};
+S.dev=lsGet('pauta.dev');if(!S.dev){S.dev=Math.random().toString(36).slice(2,10);lsSet('pauta.dev',S.dev)}
 render();
 
 /* ---------- ingreso encargado ---------- */
@@ -538,9 +539,10 @@ $('fLogin').onsubmit=async e=>{e.preventDefault();const nom=$('lNom').value.trim
   if(!API)return;
   try{const c=await api({action:'config'});if(c.ok&&c.cfg)S.cfg={...S.cfg,...c.cfg}}catch{}
   await refrescar();
-  /* cada 30 s entre 06:00 y 14:00 (hora Chile) con la pestaña visible; si no, cada 5 min */
+  /* cada 30 s con la pantalla visible; cada 5 min en segundo plano; al volver a la pestaña, de inmediato */
   let last=Date.now();
-  setInterval(()=>{const m=cl().min,vis=document.visibilityState==='visible',fast=vis&&m>=360&&m<840;if(Date.now()-last>=(fast?30e3:300e3)){last=Date.now();refrescar()}},5000);
+  setInterval(()=>{const vis=document.visibilityState==='visible';if(Date.now()-last>=(vis?30e3:300e3)){last=Date.now();refrescar()}},5000);
+  addEventListener('focus',()=>{if(Date.now()-last>5e3){last=Date.now();refrescar()}});
   document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'){last=Date.now();refrescar()}});
 })();
 }
