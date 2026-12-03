@@ -1,0 +1,13 @@
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#0e5c55">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="icon" href="icon-192.png">
+<script>
+  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js');
+  // Mantener la pantalla encendida mientras la app está abierta
+  let __wl = null;
+  async function __pantalla(){ try { if (!document.hidden) __wl = await navigator.wakeLock.request('screen'); } catch (e) {} }
+  document.addEventListener('visibilitychange', __pantalla); addEventListener('click', __pantalla, {once:true}); __pantalla();
+</script>
